@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-01
+
 ### Security
 - **Path-segment validation for every tool that puts input in an API path.**
   Tools interpolated `domain`, `record_id`, `type`, `subdomain`, glue `host`,
@@ -18,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reason` and no audit row. New `porkbun_mcp.paths` module:
   - strict validators: domain (IDNA 2008/UTS 46, LDH labels, A-label output),
     numeric `record_id` / `label_id`, `key_tag` 0-65535, record `type`
-    allowlist, DNS-label-only `subdomain` / `host`;
+    allowlist (the 16 types in Porkbun's OpenAPI spec), DNS-label-only
+    `subdomain` / `host`;
   - `paths.build()` percent-encodes each segment and refuses empty/dot segments;
   - `PorkbunClient.post()` refuses any path with a dot segment, `?`, `#`,
     backslash or encoded separator before attaching credentials.
