@@ -9,11 +9,12 @@ from __future__ import annotations
 from typing import Any
 
 from .. import audit as _audit
+from .. import paths
 from ..client import PorkbunClient
 
 
 def get_dnssec_records_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/dns/getDnssecRecords/{domain}", idempotent=True)
+    return client.post(paths.build("/dns/getDnssecRecords", paths.domain(domain)), idempotent=True)
 
 
 def create_dnssec_record_impl(
@@ -37,6 +38,7 @@ def create_dnssec_record_impl(
     Required: ``key_tag``, ``alg``, ``digest_type``, ``digest``. The
     optional ``key_data_*`` fields apply only if you're also publishing
     the underlying DNSKEY. ``reason`` is required."""
+    domain = paths.domain(domain)
     body: dict[str, Any] = {
         "keyTag": key_tag,
         "alg": alg,
@@ -52,7 +54,7 @@ def create_dnssec_record_impl(
     ):
         if value is not None:
             body[camel] = value
-    out = client.post(f"/dns/createDnssecRecord/{domain}", body=body)
+    out = client.post(paths.build("/dns/createDnssecRecord", domain), body=body)
     _audit.emit_dns_change(
         action="DNSSEC_ADD",
         domain=domain,
@@ -75,7 +77,8 @@ def delete_dnssec_record_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Remove a DNSSEC DS record by key tag."""
-    out = client.post(f"/dns/deleteDnssecRecord/{domain}/{key_tag}")
+    domain, key_tag = paths.domain(domain), paths.key_tag(key_tag)
+    out = client.post(paths.build("/dns/deleteDnssecRecord", domain, key_tag))
     _audit.emit_dns_change(
         action="DNSSEC_DELETE",
         domain=domain,

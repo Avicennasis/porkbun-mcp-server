@@ -88,6 +88,17 @@ Get your API keys at [porkbun.com/account/api](https://porkbun.com/account/api).
 ### Email & Marketplace
 `set_email_password` `get_marketplace`
 
+### Argument validation
+
+Porkbun takes most parameters in the URL path, so every value that lands in a
+path is validated before a request is built: `domain` must be a valid domain
+name (IDNs are sent as their `xn--` A-label), `record_id` / `label_id` /
+`key_tag` must be numeric, `type` must be a Porkbun record type (`A`, `AAAA`,
+`ALIAS`, `CAA`, `CNAME`, `HTTPS`, `MX`, `NS`, `SRV`, `SSHFP`, `SVCB`, `TLSA`,
+`TXT`), and `subdomain` / `host` may contain only DNS labels. A rejected value
+returns `{"status": "ERROR", "error_class": "PorkbunValidationError"}`; nothing
+is sent to Porkbun and no audit row is written.
+
 ## Audit Handler
 
 Every mutation tool emits an audit row. The handler is configured via `PORKBUN_MCP_AUDIT_HANDLER`:

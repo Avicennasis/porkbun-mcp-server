@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from .. import audit as _audit
+from .. import paths
 from ..client import PorkbunClient
 
 
@@ -25,7 +26,9 @@ def list_domains_impl(
 
 
 def get_url_forwarding_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/getUrlForwarding/{domain}", idempotent=True)
+    return client.post(
+        paths.build("/domain/getUrlForwarding", paths.domain(domain)), idempotent=True
+    )
 
 
 def list_labels_impl(client: PorkbunClient) -> dict[str, Any]:
@@ -33,11 +36,11 @@ def list_labels_impl(client: PorkbunClient) -> dict[str, Any]:
 
 
 def get_domain_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/get/{domain}", idempotent=True)
+    return client.post(paths.build("/domain/get", paths.domain(domain)), idempotent=True)
 
 
 def get_glue_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/getGlue/{domain}", idempotent=True)
+    return client.post(paths.build("/domain/getGlue", paths.domain(domain)), idempotent=True)
 
 
 # ---------------------------------------------------------------------------
@@ -57,8 +60,9 @@ def register_domain_impl(
     """Register a domain. ``cost`` is in pennies (USD cents) and must
     exactly match the price from ``check_availability``.
     ``agree_to_terms`` must be ``'yes'`` or ``'1'``."""
+    domain = paths.domain(domain)
     body: dict[str, Any] = {"cost": cost, "agreeToTerms": agree_to_terms}
-    out = client.post(f"/domain/create/{domain}", body=body)
+    out = client.post(paths.build("/domain/create", domain), body=body)
     _audit.emit_domain_change(
         action="REGISTER",
         domain=domain,
@@ -80,8 +84,9 @@ def renew_domain_impl(
 ) -> dict[str, Any]:
     """Renew a domain. ``cost`` is in pennies (USD cents) and must
     exactly match the renewal price from ``check_availability``."""
+    domain = paths.domain(domain)
     body: dict[str, Any] = {"cost": cost}
-    out = client.post(f"/domain/renew/{domain}", body=body)
+    out = client.post(paths.build("/domain/renew", domain), body=body)
     _audit.emit_domain_change(
         action="RENEW",
         domain=domain,
@@ -105,8 +110,9 @@ def transfer_domain_impl(
     """Initiate an inbound domain transfer. ``auth_code`` is the EPP
     authorization code. ``cost`` is in pennies and must match the
     transfer price."""
+    domain = paths.domain(domain)
     body: dict[str, Any] = {"authCode": auth_code, "cost": cost}
-    out = client.post(f"/domain/transfer/{domain}", body=body)
+    out = client.post(paths.build("/domain/transfer", domain), body=body)
     _audit.emit_domain_change(
         action="TRANSFER",
         domain=domain,
@@ -119,7 +125,7 @@ def transfer_domain_impl(
 
 
 def get_transfer_status_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/getTransfer/{domain}", idempotent=True)
+    return client.post(paths.build("/domain/getTransfer", paths.domain(domain)), idempotent=True)
 
 
 def list_transfers_impl(client: PorkbunClient) -> dict[str, Any]:
@@ -141,8 +147,9 @@ def update_auto_renew_impl(
 ) -> dict[str, Any]:
     """Toggle auto-renewal for ``domain``. Porkbun expects the body key
     ``autoRenew`` as ``1`` (enable) or ``0`` (disable)."""
+    domain = paths.domain(domain)
     body = {"autoRenew": 1 if auto_renew else 0}
-    out = client.post(f"/domain/updateAutoRenew/{domain}", body=body)
+    out = client.post(paths.build("/domain/updateAutoRenew", domain), body=body)
     _audit.emit_domain_change(
         action="AUTO_RENEW",
         domain=domain,
@@ -171,7 +178,8 @@ def create_glue_impl(
     """Create a glue record (host A/AAAA records served by the registrar).
     Required when running custom nameservers like ``ns1.example.com`` that
     point at IPs you control."""
-    out = client.post(f"/domain/createGlue/{domain}/{host}", body={"ips": ips})
+    domain, host = paths.domain(domain), paths.glue_host(host)
+    out = client.post(paths.build("/domain/createGlue", domain, host), body={"ips": ips})
     _audit.emit_domain_change(
         action="GLUE_CREATE",
         domain=domain,
@@ -193,7 +201,8 @@ def update_glue_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Replace the IPs on an existing glue record."""
-    out = client.post(f"/domain/updateGlue/{domain}/{host}", body={"ips": ips})
+    domain, host = paths.domain(domain), paths.glue_host(host)
+    out = client.post(paths.build("/domain/updateGlue", domain, host), body={"ips": ips})
     _audit.emit_domain_change(
         action="GLUE_UPDATE",
         domain=domain,
@@ -214,7 +223,8 @@ def delete_glue_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Remove a glue record by host name."""
-    out = client.post(f"/domain/deleteGlue/{domain}/{host}")
+    domain, host = paths.domain(domain), paths.glue_host(host)
+    out = client.post(paths.build("/domain/deleteGlue", domain, host))
     _audit.emit_domain_change(
         action="GLUE_DELETE",
         domain=domain,
@@ -245,6 +255,7 @@ def add_url_forward_impl(
     """Add a URL forward. ``type`` is 'permanent' (301) or 'temporary' (302).
     ``include_path`` and ``wildcard`` are 'yes' / 'no' Porkbun-style flags.
     ``subdomain=""`` forwards the apex."""
+    domain = paths.domain(domain)
     body = {
         "subdomain": subdomain,
         "location": location,
@@ -252,7 +263,7 @@ def add_url_forward_impl(
         "includePath": include_path,
         "wildcard": wildcard,
     }
-    out = client.post(f"/domain/addUrlForward/{domain}", body=body)
+    out = client.post(paths.build("/domain/addUrlForward", domain), body=body)
     name_disp = subdomain if subdomain else "@"
     _audit.emit_domain_change(
         action="URLFWD_ADD",
@@ -276,7 +287,8 @@ def delete_url_forward_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Remove a URL forward by record id (from ``get_url_forwarding``)."""
-    out = client.post(f"/domain/deleteUrlForward/{domain}/{record_id}")
+    domain, record_id = paths.domain(domain), paths.record_id(record_id)
+    out = client.post(paths.build("/domain/deleteUrlForward", domain, record_id))
     _audit.emit_domain_change(
         action="URLFWD_DELETE",
         domain=domain,
@@ -304,8 +316,9 @@ def add_label_impl(
 ) -> dict[str, Any]:
     """Create a Porkbun label and attach it to ``domain``. ``color`` is a
     Porkbun-defined color name (``orange``, ``red``, ``blue``, ...)."""
+    domain = paths.domain(domain)
     out = client.post(
-        f"/domain/labels/add/{domain}",
+        paths.build("/domain/labels/add", domain),
         body={"title": label_name, "color": color},
     )
     _audit.emit_domain_change(
@@ -329,7 +342,8 @@ def remove_label_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Detach a label from ``domain`` by label id (from ``list_labels``)."""
-    out = client.post(f"/domain/labels/remove/{domain}/{label_id}")
+    domain, label_id = paths.domain(domain), paths.label_id(label_id)
+    out = client.post(paths.build("/domain/labels/remove", domain, label_id))
     _audit.emit_domain_change(
         action="LABEL_DELETE",
         domain=domain,

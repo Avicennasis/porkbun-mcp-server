@@ -22,6 +22,7 @@ from .errors import (
     PorkbunAuthError,
     PorkbunRateLimit,
 )
+from .paths import check_path
 
 log = logging.getLogger("porkbun_mcp.client")
 
@@ -78,7 +79,13 @@ class PorkbunClient:
         Mutations keep the default (no 5xx retry) so an operation that may
         already have been applied behind a failing gateway is never
         double-applied.
+
+        ``path`` is checked before the credentials are attached: a dot
+        segment, ``?``, ``#``, backslash or encoded separator raises
+        :class:`PorkbunValidationError` and nothing is sent. Build dynamic
+        paths with :func:`porkbun_mcp.paths.build`.
         """
+        check_path(path)
         payload: dict[str, Any] = {
             "apikey": self._api_key,
             "secretapikey": self._secret_key,
