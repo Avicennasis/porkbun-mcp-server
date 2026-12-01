@@ -1,5 +1,6 @@
 mcp>=2.3.0,<2.4.0
 httpx>=0.28.1
+idna>=3.15
 
 # Transitive security floors (OSV 2026-09-30):
 #   httpx2/httpcore2 - PYSEC-2026-3844, PYSEC-2026-3845, PYSEC-2026-3846 (HIGH, fixed 2.10.0/2.12.0)

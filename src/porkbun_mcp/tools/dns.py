@@ -7,23 +7,36 @@ from __future__ import annotations
 from typing import Any
 
 from .. import audit as _audit
+from .. import paths
 from ..client import PorkbunClient
 
 
+def _by_name_type_path(
+    route: str, domain: str, type: str, subdomain: str
+) -> tuple[str, str, str, str]:
+    """Validate (domain, type, subdomain) and build ``route/DOMAIN/TYPE[/SUBDOMAIN]``.
+
+    Returns ``(path, domain, record_type, subdomain)``, normalised."""
+    dom = paths.domain(domain)
+    rtype = paths.record_type(type)
+    sub = paths.subdomain(subdomain)
+    segments = (dom, rtype, sub) if sub else (dom, rtype)
+    return paths.build(route, *segments), dom, rtype, sub
+
+
 def list_dns_records_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/dns/retrieve/{domain}", idempotent=True)
+    return client.post(paths.build("/dns/retrieve", paths.domain(domain)), idempotent=True)
 
 
 def get_dns_record_impl(client: PorkbunClient, domain: str, record_id: str) -> dict[str, Any]:
-    return client.post(f"/dns/retrieve/{domain}/{record_id}", idempotent=True)
+    path = paths.build("/dns/retrieve", paths.domain(domain), paths.record_id(record_id))
+    return client.post(path, idempotent=True)
 
 
 def get_dns_records_by_name_type_impl(
     client: PorkbunClient, domain: str, type: str, subdomain: str = ""
 ) -> dict[str, Any]:
-    path = f"/dns/retrieveByNameType/{domain}/{type}"
-    if subdomain:
-        path += f"/{subdomain}"
+    path, *_ = _by_name_type_path("/dns/retrieveByNameType", domain, type, subdomain)
     return client.post(path, idempotent=True)
 
 
@@ -76,6 +89,7 @@ def create_dns_record_impl(
     keys ``type`` / ``name`` / ``content`` / ``ttl`` / ``prio`` / ``notes``.
     On success Porkbun returns ``{"status": "SUCCESS", "id": <int>}``.
     """
+    domain = paths.domain(domain)
     body = _build_record_body(
         type=type,
         name=name,
@@ -84,7 +98,7 @@ def create_dns_record_impl(
         prio=prio,
         notes=notes,
     )
-    out = client.post(f"/dns/create/{domain}", body=body)
+    out = client.post(paths.build("/dns/create", domain), body=body)
     _audit.emit_dns_change(
         action="POST",
         domain=domain,
@@ -115,6 +129,8 @@ def edit_dns_record_impl(
     """Edit an existing DNS record by id. Porkbun's edit is a full
     replace — caller must pass every field. Body shape matches create.
     """
+    domain = paths.domain(domain)
+    record_id = paths.record_id(record_id)
     body = _build_record_body(
         type=type,
         name=name,
@@ -123,7 +139,7 @@ def edit_dns_record_impl(
         prio=prio,
         notes=notes,
     )
-    out = client.post(f"/dns/edit/{domain}/{record_id}", body=body)
+    out = client.post(paths.build("/dns/edit", domain, record_id), body=body)
     _audit.emit_dns_change(
         action="PATCH",
         domain=domain,
@@ -162,14 +178,14 @@ def edit_dns_records_by_name_type_impl(
         prio=prio,
         notes=notes,
     )
-    path = f"/dns/editByNameType/{domain}/{type}"
-    if subdomain:
-        path += f"/{subdomain}"
+    path, domain, rtype, subdomain = _by_name_type_path(
+        "/dns/editByNameType", domain, type, subdomain
+    )
     out = client.post(path, body=body)
     _audit.emit_dns_change(
         action="PATCH_BY_NAME_TYPE",
         domain=domain,
-        record_type=type.upper(),
+        record_type=rtype,
         record_name=subdomain,
         reason=reason,
         content=content,
@@ -189,7 +205,9 @@ def delete_dns_record_impl(
     """Delete a DNS record by id. Type/name aren't recoverable from the
     URL — audit row omits the target column and stuffs ``record_id``
     in the payload."""
-    out = client.post(f"/dns/delete/{domain}/{record_id}")
+    domain = paths.domain(domain)
+    record_id = paths.record_id(record_id)
+    out = client.post(paths.build("/dns/delete", domain, record_id))
     _audit.emit_dns_change(
         action="DELETE",
         domain=domain,
@@ -214,14 +232,14 @@ def delete_dns_records_by_name_type_impl(
     """Bulk-delete every record matching (type, subdomain) on ``domain``.
 
     ``subdomain="" → apex."""
-    path = f"/dns/deleteByNameType/{domain}/{type}"
-    if subdomain:
-        path += f"/{subdomain}"
+    path, domain, rtype, subdomain = _by_name_type_path(
+        "/dns/deleteByNameType", domain, type, subdomain
+    )
     out = client.post(path)
     _audit.emit_dns_change(
         action="DELETE_BY_NAME_TYPE",
         domain=domain,
-        record_type=type.upper(),
+        record_type=rtype,
         record_name=subdomain,
         reason=reason,
         enabled=audit_enabled,
@@ -244,6 +262,9 @@ def bulk_create_dns_records_impl(
 
     Each entry in ``records`` must have ``type``, ``name``, ``content``;
     ``ttl`` / ``prio`` / ``notes`` are optional."""
+    # An invalid domain would fail every record identically; reject the
+    # whole call once instead (raises PorkbunValidationError).
+    domain = paths.domain(domain)
     created: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
 

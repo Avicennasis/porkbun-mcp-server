@@ -42,3 +42,23 @@ class PorkbunRateLimit(PorkbunAPIError):
     """Porkbun rate-limited us. Client retries with backoff before raising this."""
 
     retry_after_seconds: float = 0.0
+
+
+@dataclass
+class PorkbunValidationError(PorkbunError):
+    """A tool argument was rejected before any request was sent.
+
+    Raised by :mod:`porkbun_mcp.paths` for values that cannot form a safe
+    API path (``domain="../delete/example.com/1"``, a non-numeric
+    ``record_id``, an unknown record ``type``, ...) and by
+    :meth:`PorkbunClient.post` for a path that would re-route the call.
+    Nothing reached Porkbun and no audit row was written.
+    """
+
+    message: str
+    field: str | None = None
+
+    def __str__(self) -> str:
+        if self.field:
+            return f"Invalid {self.field}: {self.message}"
+        return self.message

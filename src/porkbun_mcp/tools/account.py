@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import pricing_cache
+from .. import paths, pricing_cache
 from ..client import PorkbunClient
 
 
@@ -33,7 +33,7 @@ def get_account_balance_impl(client: PorkbunClient) -> dict[str, Any]:
 
 
 def check_availability_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/checkDomain/{domain}", idempotent=True)
+    return client.post(paths.build("/domain/checkDomain", paths.domain(domain)), idempotent=True)
 
 
 def check_bulk_availability_impl(client: PorkbunClient, domains: list[str]) -> dict[str, Any]:
@@ -41,8 +41,9 @@ def check_bulk_availability_impl(client: PorkbunClient, domains: list[str]) -> d
     results: dict[str, Any] = {}
     for d in domains:
         try:
-            results[d] = client.post(f"/domain/checkDomain/{d}", idempotent=True)
-        except Exception as e:  # noqa: BLE001 — surface per-domain failures
+            path = paths.build("/domain/checkDomain", paths.domain(d))
+            results[d] = client.post(path, idempotent=True)
+        except Exception as e:  # noqa: BLE001 — surface per-domain failures (incl. invalid names)
             results[d] = {"status": "ERROR", "message": str(e)}
     return {"status": "SUCCESS", "results": results}
 

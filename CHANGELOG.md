@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Path-segment validation for every tool that puts input in an API path.**
+  Tools interpolated `domain`, `record_id`, `type`, `subdomain`, glue `host`,
+  `label_id` and `key_tag` into the Porkbun URL path unchecked, and httpx
+  resolves `.`/`..` segments when joining that path to the base URL. A crafted
+  value could therefore send an authenticated call to a different endpoint,
+  e.g. `list_dns_records(domain="../delete/example.com/123")` became
+  `POST /dns/delete/example.com/123`, a delete issued from a read tool with no
+  `reason` and no audit row. New `porkbun_mcp.paths` module:
+  - strict validators: domain (IDNA 2008/UTS 46, LDH labels, A-label output),
+    numeric `record_id` / `label_id`, `key_tag` 0-65535, record `type`
+    allowlist, DNS-label-only `subdomain` / `host`;
+  - `paths.build()` percent-encodes each segment and refuses empty/dot segments;
+  - `PorkbunClient.post()` refuses any path with a dot segment, `?`, `#`,
+    backslash or encoded separator before attaching credentials.
+  Invalid input returns `PorkbunValidationError` (a `PorkbunError`, so tools
+  report it as a structured error); nothing is sent and no audit row is
+  written. Control characters in a path argument previously escaped the tool
+  wrapper as a raw `httpx.InvalidURL`; they are now a validation error.
+
+### Changed
+- Path arguments are normalised: domains are lower-cased and IDNs sent as
+  their `xn--` A-label; a trailing dot is dropped; by-name-type `type` is
+  upper-cased in the path. Audit rows record the normalised values.
+- `bulk_create_dns_records` rejects an invalid `domain` once, up front,
+  instead of failing every record.
+- `idna>=3.15` is now a declared dependency (already present via httpx); the
+  floor clears CVE-2024-3651 and its bypass CVE-2026-45409, both `idna.encode()`
+  DoS on crafted input, which domain validation now feeds.
+
 ## [0.6.1] — 2026-10-06
 
 ### Fixed

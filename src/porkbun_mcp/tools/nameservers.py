@@ -5,11 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from .. import audit as _audit
+from .. import paths
 from ..client import PorkbunClient
 
 
 def get_name_servers_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:
-    return client.post(f"/domain/getNs/{domain}", idempotent=True)
+    return client.post(paths.build("/domain/getNs", paths.domain(domain)), idempotent=True)
 
 
 def update_name_servers_impl(
@@ -25,7 +26,8 @@ def update_name_servers_impl(
 
     Audit row uses ``action=NS`` with no target column; the new NS list
     is captured in the payload column for searchability."""
-    out = client.post(f"/domain/updateNs/{domain}", body={"ns": ns})
+    domain = paths.domain(domain)
+    out = client.post(paths.build("/domain/updateNs", domain), body={"ns": ns})
     _audit.emit_dns_change(
         action="NS",
         domain=domain,

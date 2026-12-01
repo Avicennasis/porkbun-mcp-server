@@ -3,6 +3,11 @@
 48 tools across 7 modules. All mutation tools require a `reason` parameter
 and emit an audit row (configurable via `PORKBUN_MCP_AUDIT_HANDLER`).
 
+Parameters that become part of the API path (`domain`, `domains`,
+`record_id`, `label_id`, `key_tag`, the by-name-type `type` / `subdomain`,
+and glue `host`) are validated before any request; invalid values return a
+`PorkbunValidationError` and nothing is sent. See `src/porkbun_mcp/paths.py`.
+
 ## Account & Meta (13 tools)
 
 | Tool | Description | Key Parameters |
