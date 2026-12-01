@@ -148,7 +148,7 @@ def test_record_type_accepts_every_porkbun_type(rtype: str) -> None:
     assert paths.record_type(rtype.lower()) == rtype
 
 
-@pytest.mark.parametrize("value", ["BOGUS", "", "A ", "DS", 1, None, *CRAFTED])
+@pytest.mark.parametrize("value", ["BOGUS", "", "A ", "PTR", "SPF", 1, None, *CRAFTED])
 def test_record_type_rejects(value: Any) -> None:
     with pytest.raises(PorkbunValidationError):
         paths.record_type(value)

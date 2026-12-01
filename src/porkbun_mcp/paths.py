@@ -32,7 +32,8 @@ import idna
 
 from .errors import PorkbunValidationError
 
-#: Record types Porkbun's API v3 documents for create/edit/retrieve.
+#: Record types Porkbun's API v3 accepts: the `type` enum in its OpenAPI spec
+#: (https://porkbun.com/api/json/v3/spec), read 2026-12-01.
 RECORD_TYPES: frozenset[str] = frozenset(
     {
         "A",
@@ -40,9 +41,12 @@ RECORD_TYPES: frozenset[str] = frozenset(
         "ALIAS",
         "CAA",
         "CNAME",
+        "DS",
         "HTTPS",
         "MX",
         "NS",
+        "OPENPGPKEY",
+        "SMIMEA",
         "SRV",
         "SSHFP",
         "SVCB",
