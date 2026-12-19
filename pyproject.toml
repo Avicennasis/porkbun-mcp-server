@@ -26,7 +26,7 @@ classifiers = [
     "Topic :: Internet :: Name Service (DNS)",
 ]
 dependencies = [
-    "mcp>=2.3.0,<2.4.0",
+    "mcp>=2.4.0,<2.5.0",
     "httpx>=0.27.0",
     # Domain validation (porkbun_mcp.paths) runs idna.encode() on caller input.
     # Floor per OSV: CVE-2024-3651 (encode() DoS, fixed 3.7) and its bypass
