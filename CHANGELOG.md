@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Base URL hostname pinned to porkbun.com.** `Config.from_env()` now
+  validates `PORKBUN_BASE_URL` and rejects any host that is not
+  `api.porkbun.com` or `*.porkbun.com` (ValueError naming the offending
+  host). Previously a misconfigured or hostile `PORKBUN_BASE_URL` would
+  silently send both API credentials to an attacker-controlled host on
+  every request.
+
 ## [0.6.2] — 2026-12-01
 
 ### Security
