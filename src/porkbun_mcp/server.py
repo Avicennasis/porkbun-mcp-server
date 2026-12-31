@@ -66,6 +66,7 @@ def _get_client() -> PorkbunClient:
             api_key=api_key,
             secret_key=secret_key,
             timeout=cfg.timeout_seconds,
+            retry_after_max=cfg.retry_after_max,
         )
     return _client
 

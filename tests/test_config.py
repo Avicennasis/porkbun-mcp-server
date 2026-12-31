@@ -47,3 +47,13 @@ def test_config_require_credentials_returns_pair() -> None:
         }
     )
     assert cfg.require_credentials() == ("pk1_x", "sk1_x")
+
+
+def test_config_retry_after_max_from_env() -> None:
+    cfg = Config.from_env(env={"PORKBUN_MCP_RETRY_AFTER_MAX": "12"})
+    assert cfg.retry_after_max == 12.0
+
+
+def test_config_retry_after_max_default() -> None:
+    cfg = Config.from_env(env={})
+    assert cfg.retry_after_max == 30.0

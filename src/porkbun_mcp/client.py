@@ -6,7 +6,8 @@ so callers only think about the per-call payload.
 
 Retries: Porkbun's published rate limit is generous and rarely hit, but on
 a 429 we retry with exponential backoff capped at ``max_retries`` and
-honor the ``Retry-After`` header when present.
+honor the ``Retry-After`` header when present, clamped to
+``retry_after_max`` so a hostile throttle cannot stall the server.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ log = logging.getLogger("porkbun_mcp.client")
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_BASE_SECONDS = 0.5
 DEFAULT_TIMEOUT = 30.0
+DEFAULT_RETRY_AFTER_MAX = 30.0
 
 
 class PorkbunClient:
@@ -43,12 +45,14 @@ class PorkbunClient:
         timeout: float = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_base_seconds: float = DEFAULT_RETRY_BASE_SECONDS,
+        retry_after_max: float = DEFAULT_RETRY_AFTER_MAX,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._api_key = api_key
         self._secret_key = secret_key
         self._max_retries = max_retries
         self._retry_base = retry_base_seconds
+        self._retry_after_max = retry_after_max
         self._http = httpx.Client(
             base_url=base_url,
             timeout=timeout,
@@ -108,13 +112,20 @@ class PorkbunClient:
             if resp.status_code == 429:
                 retry_after = self._parse_retry_after(resp)
                 last_retry_after = retry_after
+                # A server may ask for an arbitrarily long pause. Honour it
+                # only up to retry_after_max, otherwise one throttled host
+                # stalls the whole MCP server (#53486).
+                delay = min(
+                    max(retry_after, self._retry_base * (2**attempt)),
+                    self._retry_after_max,
+                )
                 log.warning(
                     "porkbun 429; sleeping %.2fs (attempt %d/%d)",
-                    retry_after,
+                    delay,
                     attempt + 1,
                     self._max_retries,
                 )
-                time.sleep(max(retry_after, self._retry_base * (2**attempt)))
+                time.sleep(delay)
                 continue
             if (
                 idempotent
