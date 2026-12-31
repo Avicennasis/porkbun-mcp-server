@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Structured HTTP status in MCP error responses (#53477).** Tool error
+  returns now include an `http_status` field (the HTTP status code) when the
+  failure came from an HTTP response, so callers can distinguish e.g. a 409
+  conflict from a transient 503 without parsing message strings. Generic
+  4xx/5xx error messages now name the status (e.g. `HTTP 409: Your request
+  was a conflict.`) while preserving Porkbun's body message. New
+  `PorkbunServiceUnavailableError` (subclass of `PorkbunAPIError`) for 503,
+  distinct from `PorkbunRateLimit` (429).
+
 ## [0.6.2] — 2026-12-01
 
 ### Security

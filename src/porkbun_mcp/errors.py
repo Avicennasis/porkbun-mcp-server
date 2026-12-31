@@ -45,6 +45,16 @@ class PorkbunRateLimit(PorkbunAPIError):
 
 
 @dataclass
+class PorkbunServiceUnavailableError(PorkbunAPIError):
+    """Porkbun returned HTTP 503 (service unavailable / upstream throttle).
+
+    Distinct from :class:`PorkbunRateLimit` (429): Porkbun also answers 503
+    with "more than 20 requests per second" messages, but the two statuses
+    mean different things to a caller, so they get different classes.
+    """
+
+
+@dataclass
 class PorkbunValidationError(PorkbunError):
     """A tool argument was rejected before any request was sent.
 
