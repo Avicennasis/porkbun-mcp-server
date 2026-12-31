@@ -13,16 +13,48 @@ from .. import audit as _audit
 from .. import paths
 from ..client import PorkbunClient
 
+#: Porkbun returns at most 1000 domains per ``/domain/listAll`` page.
+LIST_DOMAINS_PAGE_SIZE = 1000
+#: Default cap on the number of pages ``list_domains`` follows (5 pages =
+#: at most 5000 domains). The paging loop is always bounded by this.
+LIST_DOMAINS_MAX_PAGES = 5
+
 
 def list_domains_impl(
     client: PorkbunClient,
     start: int = 0,
     include_labels: bool = False,
+    *,
+    max_pages: int = LIST_DOMAINS_MAX_PAGES,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"start": start}
-    if include_labels:
-        body["includeLabels"] = "yes"
-    return client.post("/domain/listAll", body=body, idempotent=True)
+    """Collect up to ``max_pages`` listAll pages (1000 domains each) starting
+    at ``start``, stopping early on a short page. The result keeps the API
+    response fields (``status`` etc.) and adds ``truncated`` — True when the
+    page cap was reached on a full page, so more domains may exist — and
+    ``next_start``, the offset to resume from. ``max_pages=1`` keeps the old
+    single-page behaviour."""
+    max_pages = max(1, max_pages)
+    collected: list[Any] = []
+    truncated = False
+    out: dict[str, Any] = {}
+    pages = 0
+    while pages < max_pages:
+        body: dict[str, Any] = {"start": start + len(collected)}
+        if include_labels:
+            body["includeLabels"] = "yes"
+        out = client.post("/domain/listAll", body=body, idempotent=True)
+        page = out.get("domains") or []
+        collected.extend(page)
+        pages += 1
+        if len(page) < LIST_DOMAINS_PAGE_SIZE:
+            break
+        if pages == max_pages:
+            truncated = True
+    result: dict[str, Any] = dict(out)
+    result["domains"] = collected
+    result["truncated"] = truncated
+    result["next_start"] = start + len(collected)
+    return result
 
 
 def get_url_forwarding_impl(client: PorkbunClient, domain: str) -> dict[str, Any]:

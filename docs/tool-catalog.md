@@ -30,7 +30,7 @@ and glue `host`) are validated before any request; invalid values return a
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
-| `list_domains` | List all domains in the account (paginated, 1000/page) | `start`, `include_labels` |
+| `list_domains` | List domains (paginated, 1000/page; follows up to `max_pages` pages, reports `truncated` + `next_start`) | `start`, `include_labels`, `max_pages` |
 | `get_domain` | Detailed domain info — expiry, auto-renew, lock state | `domain` |
 | `get_glue` | List glue records (host A/AAAA at registrar); empty list if none | `domain` |
 | `list_labels` | List all domain labels (Porkbun's tagging system) | — |

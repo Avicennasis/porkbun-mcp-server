@@ -50,6 +50,88 @@ def test_list_domains_pagination_arg(fake_client: PorkbunClient) -> None:
     assert captured[0]["includeLabels"] == "yes"
 
 
+def test_list_domains_truncated_at_page_cap(fake_client: PorkbunClient) -> None:
+    """A server that never returns a short page is bounded by the page cap
+    and reported as truncated (evidence: swamp-porkbun's
+    "a non-advancing full-page pager stops at the cap and reports
+    truncated=true")."""
+    full_page = [{"domain": f"example{i}.com", "status": "ACTIVE"} for i in range(1000)]
+    calls: list = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        if r.url.path.endswith("/domain/listAll"):
+            calls.append(json.loads(r.content))
+            return httpx.Response(200, json={"status": "SUCCESS", "domains": full_page})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    out = domains.list_domains_impl(fake_client, max_pages=3)
+    assert out["truncated"] is True
+    assert len(out["domains"]) == 3000
+    assert out["next_start"] == 3000
+    # bounded: exactly max_pages requests, each advancing the offset
+    assert len(calls) == 3
+    assert [c["start"] for c in calls] == [0, 1000, 2000]
+
+
+def test_list_domains_default_cap_is_bounded(fake_client: PorkbunClient) -> None:
+    """The default page cap (5) bounds a never-ending pager."""
+    full_page = [{"domain": f"example{i}.com", "status": "ACTIVE"} for i in range(1000)]
+    calls: list = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        if r.url.path.endswith("/domain/listAll"):
+            calls.append(json.loads(r.content))
+            return httpx.Response(200, json={"status": "SUCCESS", "domains": full_page})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    out = domains.list_domains_impl(fake_client)
+    assert out["truncated"] is True
+    assert len(calls) == 5
+    assert len(out["domains"]) == 5000
+
+
+def test_list_domains_stops_on_short_page(fake_client: PorkbunClient) -> None:
+    """A short page ends the loop: not truncated, one extra request at most."""
+    full_page = [{"domain": f"example{i}.com", "status": "ACTIVE"} for i in range(1000)]
+    short_page = [{"domain": "last.com", "status": "ACTIVE"}]
+    responses = [full_page, short_page]
+    calls: list = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        if r.url.path.endswith("/domain/listAll"):
+            calls.append(json.loads(r.content))
+            return httpx.Response(200, json={"status": "SUCCESS", "domains": responses.pop(0)})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    out = domains.list_domains_impl(fake_client, max_pages=5)
+    assert out["truncated"] is False
+    assert len(out["domains"]) == 1001
+    assert out["next_start"] == 1001
+    assert len(calls) == 2
+
+
+def test_list_domains_single_page_via_max_pages_one(fake_client: PorkbunClient) -> None:
+    """``max_pages=1`` keeps the old single-page call available."""
+    full_page = [{"domain": f"example{i}.com", "status": "ACTIVE"} for i in range(1000)]
+    calls: list = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        if r.url.path.endswith("/domain/listAll"):
+            calls.append(json.loads(r.content))
+            return httpx.Response(200, json={"status": "SUCCESS", "domains": full_page})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    out = domains.list_domains_impl(fake_client, start=2000, max_pages=1)
+    assert len(calls) == 1
+    assert calls[0]["start"] == 2000
+    assert out["truncated"] is True
+    assert out["next_start"] == 3000
+
+
 def test_get_url_forwarding(fake_client: PorkbunClient) -> None:
     fake_client._handlers.append(  # type: ignore[attr-defined]
         lambda r: (
