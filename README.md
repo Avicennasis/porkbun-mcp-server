@@ -99,6 +99,14 @@ name (IDNs are sent as their `xn--` A-label), `record_id` / `label_id` /
 returns `{"status": "ERROR", "error_class": "PorkbunValidationError"}`; nothing
 is sent to Porkbun and no audit row is written.
 
+### Error responses
+
+Tool failures return `{"status": "ERROR", "error_class": ..., "message": ...}`.
+When the failure came from an HTTP response, the result also carries
+`http_status` with the status code, so callers can distinguish e.g. a 409
+conflict from a transient 503 (`PorkbunServiceUnavailableError`) or a 429
+rate limit (`PorkbunRateLimit`) without parsing the message.
+
 ## Audit Handler
 
 Every mutation tool emits an audit row. The handler is configured via `PORKBUN_MCP_AUDIT_HANDLER`:

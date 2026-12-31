@@ -59,6 +59,23 @@ def test_version_matches_pyproject() -> None:
     assert __version__ == project["version"]
 
 
+def test_wrap_error_exposes_http_status() -> None:
+    """#53477: structured tool errors carry the HTTP status when known."""
+    from porkbun_mcp import server
+    from porkbun_mcp.errors import PorkbunAPIError, PorkbunValidationError
+
+    out = server._wrap_error(PorkbunAPIError(message="conflict", status_code=409))
+    assert out["status"] == "ERROR"
+    assert out["error_class"] == "PorkbunAPIError"
+    assert out["http_status"] == 409
+
+    # No status (validation error, network failure) -> no http_status key.
+    out2 = server._wrap_error(PorkbunValidationError(message="bad domain"))
+    assert "http_status" not in out2
+    out3 = server._wrap_error(PorkbunAPIError(message="Network error", status_code=0))
+    assert "http_status" not in out3
+
+
 def test_documented_tool_counts_match_the_catalog() -> None:
     count = len(_catalog_tool_names())
     readme = (REPO / "README.md").read_text(encoding="utf-8")

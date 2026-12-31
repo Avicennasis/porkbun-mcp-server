@@ -21,6 +21,7 @@ from .errors import (
     PorkbunAPIError,
     PorkbunAuthError,
     PorkbunRateLimit,
+    PorkbunServiceUnavailableError,
 )
 from .paths import check_path
 
@@ -158,6 +159,20 @@ class PorkbunClient:
         try:
             data = resp.json()
         except ValueError:
+            data = None
+
+        if resp.status_code == 503:
+            # #53477: 503 gets its own class so callers can tell it apart
+            # from 429 without string matching; the API body message (when
+            # present) is preserved.
+            body_message = data.get("message") if data else None
+            raise PorkbunServiceUnavailableError(
+                message=body_message or "HTTP 503: Service unavailable",
+                status_code=503,
+                body=data,
+            )
+
+        if data is None:
             raise PorkbunAPIError(
                 message=f"Non-JSON response: {resp.text[:200]!r}",
                 status_code=resp.status_code,
@@ -171,8 +186,17 @@ class PorkbunClient:
             )
 
         if resp.status_code >= 400 or data.get("status") == "ERROR":
+            body_message = data.get("message")
+            if resp.status_code >= 400:
+                # #53477: name the HTTP status in the message so callers can
+                # distinguish failures (401, 409, ...) without parsing.
+                message = f"HTTP {resp.status_code}"
+                if body_message:
+                    message = f"{message}: {body_message}"
+            else:
+                message = body_message or f"HTTP {resp.status_code}"
             raise PorkbunAPIError(
-                message=data.get("message", f"HTTP {resp.status_code}"),
+                message=message,
                 status_code=resp.status_code,
                 body=data,
             )

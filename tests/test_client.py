@@ -12,6 +12,7 @@ from porkbun_mcp.errors import (
     PorkbunAPIError,
     PorkbunAuthError,
     PorkbunRateLimit,
+    PorkbunServiceUnavailableError,
 )
 
 
@@ -208,3 +209,78 @@ def test_client_rate_limit_carries_last_retry_after(
     with pytest.raises(PorkbunRateLimit) as excinfo:
         client.post("/ping")
     assert excinfo.value.retry_after_seconds == 7.5
+
+
+# ---------------------------------------------------------------------------
+# #53477: expose HTTP status in MCP error responses
+# ---------------------------------------------------------------------------
+
+
+def test_client_401_error_names_status_and_preserves_body_message() -> None:
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(
+            401, json={"status": "ERROR", "message": "Invalid API key or secret."}
+        )
+    )
+    client = _client(transport)
+    with pytest.raises(PorkbunAPIError) as excinfo:
+        client.post("/ping")
+    err = excinfo.value
+    assert err.status_code == 401
+    assert "401" in str(err)
+    assert "Invalid API key or secret." in err.message
+
+
+def test_client_409_conflict_error_names_status_and_preserves_body_message() -> None:
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(
+            409, json={"status": "ERROR", "message": "Your request was a conflict."}
+        )
+    )
+    client = _client(transport)
+    with pytest.raises(PorkbunAPIError) as excinfo:
+        client.post("/domains/create/example.com", body={"domain": "example.com"})
+    err = excinfo.value
+    assert err.status_code == 409
+    assert "409" in str(err)
+    assert "Your request was a conflict." in err.message
+
+
+def test_client_429_exhaustion_is_rate_limit_not_service_unavailable() -> None:
+    """429 stays PorkbunRateLimit and is distinguishable from 503."""
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(429, headers={"Retry-After": "0"}, json={"status": "ERROR"})
+    )
+    client = _client(transport, max_retries=2)
+    with pytest.raises(PorkbunRateLimit) as excinfo:
+        client.post("/ping")
+    assert not isinstance(excinfo.value, PorkbunServiceUnavailableError)
+    assert excinfo.value.status_code == 429
+
+
+def test_client_503_raises_service_unavailable_error() -> None:
+    """503 is a distinct class from 429 and keeps the API body message."""
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(
+            503,
+            json={
+                "status": "ERROR",
+                "message": "You have been rate limited for sending more than 20 requests per second.",
+            },
+        )
+    )
+    client = _client(transport)
+    with pytest.raises(PorkbunServiceUnavailableError) as excinfo:
+        client.post("/domains/retrieve/example.com")
+    err = excinfo.value
+    assert err.status_code == 503
+    assert not isinstance(err, PorkbunRateLimit)
+    assert "20 requests per second" in err.message
+
+
+def test_client_503_without_json_body_still_service_unavailable() -> None:
+    transport = httpx.MockTransport(lambda r: httpx.Response(503, text="Service Unavailable"))
+    client = _client(transport)
+    with pytest.raises(PorkbunServiceUnavailableError) as excinfo:
+        client.post("/ping")
+    assert excinfo.value.status_code == 503

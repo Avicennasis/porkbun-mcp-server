@@ -72,11 +72,17 @@ def _get_client() -> PorkbunClient:
 
 def _wrap_error(err: Exception) -> dict:
     """Convert a PorkbunError into a structured tool response."""
-    return {
+    out: dict = {
         "status": "ERROR",
         "error_class": type(err).__name__,
         "message": str(err),
     }
+    # #53477: expose the HTTP status so callers can distinguish failures
+    # (e.g. 409 conflict vs 503 unavailable) without parsing the message.
+    status_code = getattr(err, "status_code", 0)
+    if status_code:
+        out["http_status"] = status_code
+    return out
 
 
 # ---------------------------------------------------------------------------
