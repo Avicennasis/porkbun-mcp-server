@@ -280,11 +280,22 @@ def get_marketplace(
 
 
 @mcp.tool()
-def list_domains(start: int = 0, include_labels: bool = False) -> dict:
-    """List all domains in the Porkbun account. ``start`` is a 0-indexed
-    offset for pagination (Porkbun returns 1000 per page)."""
+def list_domains(
+    start: int = 0,
+    include_labels: bool = False,
+    max_pages: int = 5,
+) -> dict:
+    """List domains in the Porkbun account. ``start`` is a 0-indexed
+    offset; Porkbun returns 1000 domains per page. Successive pages are
+    followed up to ``max_pages`` (default 5, i.e. at most 5000 domains;
+    pass ``max_pages=1`` for a single page). Returns the collected
+    ``domains`` plus ``truncated`` (True when the page cap was hit on a
+    full page, so more domains may exist) and ``next_start`` (the offset
+    to resume from)."""
     try:
-        return domains.list_domains_impl(_get_client(), start=start, include_labels=include_labels)
+        return domains.list_domains_impl(
+            _get_client(), start=start, include_labels=include_labels, max_pages=max_pages
+        )
     except PorkbunError as e:
         return _wrap_error(e)
 

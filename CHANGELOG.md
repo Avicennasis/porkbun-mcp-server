@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `list_domains` now follows successive `listAll` pages up to `max_pages`
+  (default 5, 1000 domains/page) instead of returning a single silent page.
+  The result keeps the API fields and adds `truncated` (True when the page
+  cap was hit on a full page, so more domains may exist) and `next_start`
+  (the offset to resume from). `max_pages=1` keeps the old single-page
+  behaviour. (#53493)
+
 ## [0.6.2] — 2026-12-01
 
 ### Security
