@@ -39,6 +39,26 @@ def test_config_require_credentials_raises_when_missing(tmp_path: Path) -> None:
         cfg.require_credentials()
 
 
+def test_config_base_url_api_porkbun_accepted() -> None:
+    cfg = Config.from_env(env={"PORKBUN_BASE_URL": "https://api.porkbun.com/api/json/v3"})
+    assert cfg.base_url == "https://api.porkbun.com/api/json/v3"
+
+
+def test_config_base_url_porkbun_subdomain_accepted() -> None:
+    cfg = Config.from_env(env={"PORKBUN_BASE_URL": "https://staging.porkbun.com/api"})
+    assert cfg.base_url == "https://staging.porkbun.com/api"
+
+
+def test_config_base_url_non_porkbun_host_rejected() -> None:
+    with pytest.raises(ValueError, match="evil.com"):
+        Config.from_env(env={"PORKBUN_BASE_URL": "https://evil.com/api"})
+
+
+def test_config_base_url_userinfo_trick_rejected() -> None:
+    with pytest.raises(ValueError, match="evil.com"):
+        Config.from_env(env={"PORKBUN_BASE_URL": "https://porkbun.com@evil.com/api"})
+
+
 def test_config_require_credentials_returns_pair() -> None:
     cfg = Config.from_env(
         env={
