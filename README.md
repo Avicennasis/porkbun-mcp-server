@@ -59,6 +59,7 @@ Or for other MCP clients, add to your configuration:
 | `PORKBUN_MCP_AUDIT_ENABLED` | No | Set `false` to disable audit logging |
 | `PORKBUN_MCP_AUDIT_HANDLER` | No | Audit handler — see [Audit Handler](#audit-handler) |
 | `PORKBUN_PRICING_CACHE_TTL` | No | Pricing cache TTL in seconds (default: 86400, `0` = no cache) |
+| `PORKBUN_MCP_RETRY_AFTER_MAX` | No | Max seconds to honor a `Retry-After` pause on 429 (default: 30) |
 
 Get your API keys at [porkbun.com/account/api](https://porkbun.com/account/api). Ensure API access is enabled for the domains you want to manage.
 

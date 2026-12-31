@@ -208,3 +208,39 @@ def test_client_rate_limit_carries_last_retry_after(
     with pytest.raises(PorkbunRateLimit) as excinfo:
         client.post("/ping")
     assert excinfo.value.retry_after_seconds == 7.5
+
+
+def test_client_clamps_excessive_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#53486: a hostile Retry-After must not stall the call past retry_after_max."""
+    import time as _time
+
+    slept: list[float] = []
+    monkeypatch.setattr(_time, "sleep", lambda s: slept.append(s))
+
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(429, headers={"Retry-After": "999999"}, json={"status": "ERROR"})
+    )
+    client = _client(transport, max_retries=2, retry_after_max=5.0)
+    with pytest.raises(PorkbunRateLimit):
+        client.post("/ping")
+    assert slept == [5.0, 5.0]
+
+
+def test_client_retry_after_default_cap_is_30s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#53486: the default cap keeps a 999999s Retry-After from hanging the call."""
+    import time as _time
+
+    slept: list[float] = []
+    monkeypatch.setattr(_time, "sleep", lambda s: slept.append(s))
+
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(429, headers={"Retry-After": "999999"}, json={"status": "ERROR"})
+    )
+    client = _client(transport, max_retries=1)
+    with pytest.raises(PorkbunRateLimit):
+        client.post("/ping")
+    assert slept == [30.0]

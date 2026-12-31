@@ -10,6 +10,7 @@ from . import secrets
 DEFAULT_BASE_URL = "https://api.porkbun.com/api/json/v3"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_LOG_LEVEL = "INFO"
+DEFAULT_RETRY_AFTER_MAX = 30.0
 
 
 def _truthy(value: str | None) -> bool:
@@ -24,6 +25,9 @@ class Config:
     audit_enabled: bool = True
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     log_level: str = DEFAULT_LOG_LEVEL
+    # A server may ask for an arbitrarily long Retry-After pause; honour it
+    # only up to this bound so one throttled host cannot stall the MCP server.
+    retry_after_max: float = DEFAULT_RETRY_AFTER_MAX
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Config:
@@ -37,6 +41,7 @@ class Config:
             audit_enabled=_truthy(e.get("PORKBUN_MCP_AUDIT_ENABLED", "true")),
             timeout_seconds=float(e.get("PORKBUN_MCP_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)),
             log_level=e.get("PORKBUN_MCP_LOG_LEVEL", DEFAULT_LOG_LEVEL).upper(),
+            retry_after_max=float(e.get("PORKBUN_MCP_RETRY_AFTER_MAX", DEFAULT_RETRY_AFTER_MAX)),
         )
 
     def require_credentials(self) -> tuple[str, str]:

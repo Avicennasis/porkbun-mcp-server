@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Retry-After sleep is now capped.** A server returning an excessive
+  `Retry-After` (e.g. `3600`) previously blocked the MCP tool call for that
+  entire duration, stalling the agent session. The 429 backoff sleep is now
+  clamped to `retry_after_max` (default 30s), configurable via the
+  `PORKBUN_MCP_RETRY_AFTER_MAX` env var.
+
 ## [0.6.2] — 2026-12-01
 
 ### Security
