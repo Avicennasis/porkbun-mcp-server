@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **DNS tools accept fully qualified record names.** `create_dns_record`,
+  `edit_dns_record`, `get_dns_records_by_name_type`,
+  `edit_dns_records_by_name_type` and `delete_dns_records_by_name_type`
+  normalise `name` / `subdomain` against the requested domain: for
+  `example.com`, `www.example.com` becomes `www` and the apex `example.com`
+  becomes the empty subdomain. Bare subdomains (`www`, `_acme-challenge`,
+  `*`) pass through unchanged; a name qualified by a different zone sharing
+  the zone's TLD (`www.other.com` for `example.com`) is rejected with a
+  `PorkbunValidationError`.
+
 ## [0.6.2] — 2026-12-01
 
 ### Security

@@ -9,6 +9,32 @@ from typing import Any
 from .. import audit as _audit
 from .. import paths
 from ..client import PorkbunClient
+from ..errors import PorkbunValidationError
+
+
+def normalize_subdomain(name: str, domain: str, *, field: str = "name") -> str:
+    """Normalise a record name to a zone-relative subdomain of ``domain``.
+
+    Fully qualified names are accepted as well as relative ones: for
+    ``example.com``, ``www.example.com`` becomes ``www`` and the apex
+    ``example.com`` becomes ``""``. Bare subdomains (``www``,
+    ``_acme-challenge``, ``*``) pass through unchanged. A name qualified
+    by a *different* zone that shares the zone's TLD (``www.other.com``
+    for ``example.com``) is rejected as a validation error.
+    """
+    dom = paths.domain(domain)
+    if not isinstance(name, str):
+        return paths.subdomain(name)  # raises "must be a string"
+    stripped = name[:-1] if name.endswith(".") else name
+    low = stripped.lower()
+    if low == dom:
+        return ""
+    if low.endswith("." + dom):
+        return paths.subdomain(low[: -(len(dom) + 1)])
+    tld = dom.rsplit(".", 1)[-1]
+    if "." in low and low.endswith("." + tld):
+        raise PorkbunValidationError(message=f"{name!r} is not a record on {dom}", field=field)
+    return paths.subdomain(name, field=field)
 
 
 def _by_name_type_path(
@@ -16,10 +42,13 @@ def _by_name_type_path(
 ) -> tuple[str, str, str, str]:
     """Validate (domain, type, subdomain) and build ``route/DOMAIN/TYPE[/SUBDOMAIN]``.
 
+    ``subdomain`` may be fully qualified (``www.example.com``) or
+    relative (``www``); both are normalised against ``domain``.
+
     Returns ``(path, domain, record_type, subdomain)``, normalised."""
     dom = paths.domain(domain)
     rtype = paths.record_type(type)
-    sub = paths.subdomain(subdomain)
+    sub = normalize_subdomain(subdomain, dom, field="subdomain")
     segments = (dom, rtype, sub) if sub else (dom, rtype)
     return paths.build(route, *segments), dom, rtype, sub
 
@@ -85,11 +114,14 @@ def create_dns_record_impl(
 ) -> dict[str, Any]:
     """Create a DNS record on ``domain``.
 
-    ``name`` is the subdomain ("" for apex). Porkbun accepts the body
-    keys ``type`` / ``name`` / ``content`` / ``ttl`` / ``prio`` / ``notes``.
+    ``name`` is the subdomain ("" for apex); a fully qualified name
+    (``www.example.com``) is normalised against ``domain``. Porkbun
+    accepts the body keys ``type`` / ``name`` / ``content`` / ``ttl`` /
+    ``prio`` / ``notes``.
     On success Porkbun returns ``{"status": "SUCCESS", "id": <int>}``.
     """
     domain = paths.domain(domain)
+    name = normalize_subdomain(name, domain)
     body = _build_record_body(
         type=type,
         name=name,
@@ -127,10 +159,12 @@ def edit_dns_record_impl(
     audit_enabled: bool = True,
 ) -> dict[str, Any]:
     """Edit an existing DNS record by id. Porkbun's edit is a full
-    replace — caller must pass every field. Body shape matches create.
+    replace — caller must pass every field. Body shape matches create;
+    ``name`` may be fully qualified and is normalised against ``domain``.
     """
     domain = paths.domain(domain)
     record_id = paths.record_id(record_id)
+    name = normalize_subdomain(name, domain)
     body = _build_record_body(
         type=type,
         name=name,
@@ -168,8 +202,9 @@ def edit_dns_records_by_name_type_impl(
 ) -> dict[str, Any]:
     """Bulk-edit every record matching (type, subdomain) on ``domain``.
 
-    ``subdomain="" → apex. Body must NOT include ``type`` / ``name``
-    (already encoded in the URL path)."""
+    ``subdomain=""`` → apex; a fully qualified name (``www.example.com``)
+    is normalised against ``domain``. Body must NOT include ``type`` /
+    ``name`` (already encoded in the URL path)."""
     body = _build_record_body(
         type=None,
         name=None,
@@ -231,7 +266,8 @@ def delete_dns_records_by_name_type_impl(
 ) -> dict[str, Any]:
     """Bulk-delete every record matching (type, subdomain) on ``domain``.
 
-    ``subdomain="" → apex."""
+    ``subdomain=""`` → apex; a fully qualified name (``www.example.com``)
+    is normalised against ``domain``."""
     path, domain, rtype, subdomain = _by_name_type_path(
         "/dns/deleteByNameType", domain, type, subdomain
     )
