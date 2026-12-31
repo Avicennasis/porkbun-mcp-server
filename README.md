@@ -95,7 +95,11 @@ path is validated before a request is built: `domain` must be a valid domain
 name (IDNs are sent as their `xn--` A-label), `record_id` / `label_id` /
 `key_tag` must be numeric, `type` must be a Porkbun record type (`A`, `AAAA`,
 `ALIAS`, `CAA`, `CNAME`, `HTTPS`, `MX`, `NS`, `SRV`, `SSHFP`, `SVCB`, `TLSA`,
-`TXT`), and `subdomain` / `host` may contain only DNS labels. A rejected value
+`TXT`), and `subdomain` / `host` may contain only DNS labels. DNS record
+tools also accept fully qualified names: for `example.com`, `www.example.com`
+is normalised to `www` and `example.com` (the apex) to the empty subdomain;
+a name qualified by a different zone (`www.other.com`) is rejected. A
+rejected value
 returns `{"status": "ERROR", "error_class": "PorkbunValidationError"}`; nothing
 is sent to Porkbun and no audit row is written.
 

@@ -626,8 +626,10 @@ def get_dns_record(domain: str, record_id: str) -> dict:
 @mcp.tool()
 def get_dns_records_by_name_type(domain: str, type: str, subdomain: str = "") -> dict:
     """Filter DNS records by type ('A','TXT','MX',...) and subdomain
-    (empty string for apex). Useful for checking whether a specific record
-    exists without scanning the full zone."""
+    (empty string for apex). ``subdomain`` may also be fully qualified
+    (``www.example.com``) — it is normalised against ``domain``. Useful
+    for checking whether a specific record exists without scanning the
+    full zone."""
     try:
         return dns.get_dns_records_by_name_type_impl(_get_client(), domain, type, subdomain)
     except PorkbunError as e:
@@ -651,7 +653,9 @@ def create_dns_record(
     notes: str | None = None,
 ) -> dict:
     """Create a DNS record on ``domain``. ``name`` is the subdomain
-    ("" for apex). ``reason`` is required and goes into the audit row.
+    ("" for apex); a fully qualified name (``www.example.com``) is
+    accepted and normalised against ``domain``. ``reason`` is required
+    and goes into the audit row.
     Returns ``{"status": "SUCCESS", "id": <int>}`` on success."""
     try:
         cfg = _get_config()
@@ -684,7 +688,9 @@ def edit_dns_record(
     notes: str | None = None,
 ) -> dict:
     """Edit an existing DNS record by Porkbun's record id. Porkbun's
-    edit is a full replace — pass every field. ``reason`` is required.
+    edit is a full replace — pass every field. ``name`` may be fully
+    qualified (``www.example.com``) and is normalised against ``domain``.
+    ``reason`` is required.
     """
     try:
         cfg = _get_config()
@@ -717,7 +723,8 @@ def edit_dns_records_by_name_type(
     notes: str | None = None,
 ) -> dict:
     """Bulk-edit every record matching (type, subdomain) on ``domain``.
-    ``subdomain="" → apex. ``reason`` is required."""
+    ``subdomain=""`` → apex; fully qualified names (``www.example.com``)
+    are normalised against ``domain``. ``reason`` is required."""
     try:
         cfg = _get_config()
         return dns.edit_dns_records_by_name_type_impl(
@@ -755,7 +762,8 @@ def delete_dns_record(domain: str, record_id: str, reason: str) -> dict:
 @mcp.tool()
 def delete_dns_records_by_name_type(domain: str, type: str, subdomain: str, reason: str) -> dict:
     """Bulk-delete every record matching (type, subdomain) on ``domain``.
-    ``subdomain="" → apex. ``reason`` is required."""
+    ``subdomain=""`` → apex; fully qualified names (``www.example.com``)
+    are normalised against ``domain``. ``reason`` is required."""
     try:
         cfg = _get_config()
         return dns.delete_dns_records_by_name_type_impl(
@@ -776,7 +784,9 @@ def bulk_create_dns_records(domain: str, records: list[dict], reason: str) -> di
     bulk endpoint — this fans out one create per record with
     continue-and-report semantics: failures collect in ``failed``,
     successes in ``created``. Each entry needs ``type`` / ``name`` /
-    ``content``; ``ttl`` / ``prio`` / ``notes`` are optional. ``reason``
+    ``content``; ``ttl`` / ``prio`` / ``notes`` are optional. Record
+    ``name`` values may be fully qualified (``www.example.com``) and are
+    normalised against ``domain``. ``reason``
     is required and tags every per-record audit row."""
     try:
         cfg = _get_config()

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from porkbun_mcp.client import PorkbunClient
-from porkbun_mcp.errors import PorkbunAPIError
+from porkbun_mcp.errors import PorkbunAPIError, PorkbunValidationError
 from porkbun_mcp.tools import dns
 
 # ---------------------------------------------------------------------------
@@ -408,3 +408,112 @@ def test_api_error_skips_audit_emit(
             reason="r",
         )
     assert subprocess_spy == []
+
+
+# ---------------------------------------------------------------------------
+# Fully qualified name normalization (#53496)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("www.example.com", "www"),
+        ("example.com", ""),
+        ("www", "www"),
+        ("", ""),
+        ("_acme-challenge.example.com", "_acme-challenge"),
+        ("*.example.com", "*"),
+        ("WWW.EXAMPLE.COM", "www"),
+        ("example.com.", ""),
+        ("www.example.com.", "www"),
+    ],
+)
+def test_normalize_subdomain(name: str, expected: str) -> None:
+    assert dns.normalize_subdomain(name, "example.com") == expected
+
+
+def test_normalize_subdomain_rejects_different_zone() -> None:
+    """A name qualified by another zone sharing the TLD is a mistake,
+    not a bare subdomain."""
+    with pytest.raises(PorkbunValidationError):
+        dns.normalize_subdomain("www.other.com", "example.com")
+
+
+def test_create_dns_record_accepts_fully_qualified_name(
+    fake_client: PorkbunClient,
+) -> None:
+    handler, bodies = _capture_request(
+        "/dns/create/example.com",
+        {"status": "SUCCESS", "id": 1},
+    )
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+
+    dns.create_dns_record_impl(
+        fake_client,
+        "example.com",
+        type="A",
+        name="www.example.com",
+        content="1.2.3.4",
+        reason="fqdn",
+    )
+    assert bodies[0]["name"] == "www"
+
+
+def test_create_dns_record_accepts_fully_qualified_apex(
+    fake_client: PorkbunClient,
+) -> None:
+    handler, bodies = _capture_request(
+        "/dns/create/example.com",
+        {"status": "SUCCESS", "id": 1},
+    )
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+
+    dns.create_dns_record_impl(
+        fake_client,
+        "example.com",
+        type="A",
+        name="example.com",
+        content="1.2.3.4",
+        reason="fqdn apex",
+    )
+    assert bodies[0]["name"] == ""
+
+
+def test_get_by_name_type_accepts_fully_qualified_name(
+    fake_client: PorkbunClient,
+) -> None:
+    captured: list[str] = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        captured.append(r.url.path)
+        if "/dns/retrieveByNameType/example.com/A/www" in r.url.path:
+            return httpx.Response(200, json={"status": "SUCCESS", "records": []})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    dns.get_dns_records_by_name_type_impl(fake_client, "example.com", "A", "www.example.com")
+    assert captured[0].endswith("/dns/retrieveByNameType/example.com/A/www")
+
+
+def test_delete_by_name_type_accepts_fully_qualified_apex(
+    fake_client: PorkbunClient,
+) -> None:
+    captured: list[str] = []
+
+    def handler(r: httpx.Request) -> httpx.Response | None:
+        captured.append(r.url.path)
+        if "/dns/deleteByNameType/example.com/A" in r.url.path:
+            return httpx.Response(200, json={"status": "SUCCESS"})
+        return None
+
+    fake_client._handlers.append(handler)  # type: ignore[attr-defined]
+    dns.delete_dns_records_by_name_type_impl(
+        fake_client, "example.com", type="A", subdomain="example.com", reason="apex"
+    )
+    assert captured[0].endswith("/dns/deleteByNameType/example.com/A")
+
+
+def test_by_name_type_rejects_different_zone(fake_client: PorkbunClient) -> None:
+    with pytest.raises(PorkbunValidationError):
+        dns.get_dns_records_by_name_type_impl(fake_client, "example.com", "A", "www.other.com")
